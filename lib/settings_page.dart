@@ -175,12 +175,12 @@ class SettingsPage extends StatelessWidget {
                     onPressed: () async {
                       try {
                         showLoadingDialog(context);
-                        final json_string = settings.backupSettingsToJson();
+                        final jsonString = settings.backupSettingsToJson();
                         String? savePath = await FilePicker.platform.saveFile(
                           dialogTitle:
                               'Select location to save settings backup',
                           fileName: 'blue_notify_settings.json',
-                          bytes: utf8.encode(json_string),
+                          bytes: utf8.encode(jsonString),
                         );
                         Navigator.of(context).pop();
                         ScaffoldMessenger.of(context).showSnackBar(

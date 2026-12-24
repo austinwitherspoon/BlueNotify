@@ -17,6 +17,9 @@ class PushTokens {
 
   static const _lastTokenKey = 'lastToken';
 
+  /// Stops an unanswered Firebase request from blocking the app forever.
+  static const _timeout = Duration(seconds: 30);
+
   final SharedPreferences _preferences;
   final PushMessaging _messaging;
 
@@ -28,9 +31,10 @@ class PushTokens {
 
   /// Asks Firebase for the current token and remembers it.
   ///
-  /// Throws a [StateError] if this device has no token.
+  /// Throws a [StateError] if this device has no token, or a [TimeoutException]
+  /// if Firebase does not answer.
   Future<String> refresh() async {
-    final token = await _messaging.getToken() ?? last;
+    final token = await _messaging.getToken().timeout(_timeout) ?? last;
     if (token == null) {
       throw StateError('No push notification token is available');
     }
@@ -56,7 +60,7 @@ class PushTokens {
   Future<void> reset() async {
     Logs.info('Resetting FCM token');
     await _preferences.remove(_lastTokenKey);
-    await _messaging.deleteToken();
+    await _messaging.deleteToken().timeout(_timeout);
     await requestPermission();
   }
 }

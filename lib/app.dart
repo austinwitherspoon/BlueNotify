@@ -23,7 +23,6 @@ class Application extends StatefulWidget {
 class _ApplicationState extends State<Application> {
   late final AppLifecycleListener _lifecycleListener;
   late final List<StreamSubscription<void>> _subscriptions;
-  Key _appKey = UniqueKey();
   bool _wasPaused = false;
 
   AppServices get _services => widget.services;
@@ -67,8 +66,6 @@ class _ApplicationState extends State<Application> {
   Future<void> _refresh() async {
     Logs.info('App resumed, reloading settings');
     await _services.settings.reload();
-    if (!mounted) return;
-    setState(() => _appKey = UniqueKey());
     await _services.history.reload(showLoading: false);
   }
 
@@ -84,7 +81,6 @@ class _ApplicationState extends State<Application> {
         ChangeNotifierProvider.value(value: _services.history),
       ],
       child: MaterialApp(
-        key: _appKey,
         title: 'BlueNotify - Bluesky Notifications',
         theme: lightTheme,
         darkTheme: darkTheme,

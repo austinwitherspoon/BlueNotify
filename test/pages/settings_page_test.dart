@@ -88,12 +88,24 @@ void main() {
     expect(find.text('Resync failed: network error 503'), findsOneWidget);
   });
 
-  testWidgets('removes an account once confirmed', (t) async {
+  testWidgets('removes an account and its notifications once confirmed',
+      (t) async {
     await open(t);
     await t.tapAndSettle(find.byIcon(Icons.remove_circle));
     await t.tapAndSettle(find.text('Remove'));
     expect(find.text('No active accounts.'), findsOneWidget);
     expect(services.app.settings.accounts, isEmpty);
+    expect(services.backend.uploads.single['notification_settings'], isEmpty);
+    expect(find.byType(SnackBar), findsNothing);
+  });
+
+  testWidgets('warns if the backend still has a removed account', (t) async {
+    await open(t);
+    services.backend.statusCode = 500;
+    await t.tapAndSettle(find.byIcon(Icons.remove_circle));
+    await t.tapAndSettle(find.text('Remove'));
+    expect(find.text('No active accounts.'), findsOneWidget);
+    expect(find.textContaining('may continue'), findsOneWidget);
   });
 
   testWidgets('backs up settings', (t) async {

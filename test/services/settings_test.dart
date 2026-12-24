@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:blue_notify/models/notification_setting.dart';
 import 'package:blue_notify/models/post_type.dart';
 import 'package:blue_notify/services/blue_notify_api.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -24,6 +25,53 @@ void main() {
       services.preferences.getStringList('accounts'),
       ['{"login":"alice.bsky.social","did":"did:alice"}'],
     );
+  });
+
+  test('removing an account stops its notifications', () async {
+    final forBob = NotificationSetting(
+      followDid: 'did:Carol',
+      accountDid: bob.did,
+      cachedHandle: 'carol.bsky.social',
+    );
+    final services = await TestServices.create(
+      accounts: [alice, bob],
+      settings: [settingFor('Carol'), forBob],
+    );
+    final settings = services.app.settings;
+    await settings.removeAccount(alice.did);
+
+    expect(settings.notificationSettings.single.accountDid, bob.did);
+    expect(
+      services.preferences.getStringList('notificationSettings'),
+      hasLength(1),
+    );
+    final upload = services.backend.uploads.single;
+    expect(upload['accounts'], [
+      {'account_did': bob.did},
+    ]);
+    expect(upload['notification_settings'], [forBob.toApiJson()]);
+  });
+
+  test('removes an account here even if the backend is down', () async {
+    final services = await TestServices.create(
+      accounts: [alice],
+      settings: [settingFor('Carol')],
+    );
+    services.backend.statusCode = 500;
+    await expectLater(
+      services.app.settings.removeAccount(alice.did),
+      throwsA(isA<ApiException>()),
+    );
+    expect(services.app.settings.accounts, isEmpty);
+    expect(services.app.settings.notificationSettings, isEmpty);
+  });
+
+  test('removing an account that was never uploaded stays offline', () async {
+    final services = await TestServices.create(accounts: [alice], token: null);
+    await services.app.settings.removeAccount(alice.did);
+    expect(services.app.settings.accounts, isEmpty);
+    expect(services.app.tokens.last, isNull);
+    expect(services.backend.requests, isEmpty);
   });
 
   test('does not let callers modify the lists', () async {

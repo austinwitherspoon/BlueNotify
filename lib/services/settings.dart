@@ -71,12 +71,23 @@ class Settings extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Disconnects the account with this [did].
-  void removeAccount(String did) {
+  /// Disconnects the account with this [did] and stops its notifications.
+  ///
+  /// The account is removed from this device even if the backend can't be
+  /// reached. In that case this throws, as notifications may still arrive.
+  Future<void> removeAccount(String did) async {
     Logs.info('Removing account with DID: $did');
+    final hadSettings = _notificationSettings.any((s) => s.accountDid == did);
     _accounts.removeWhere((account) => account.did == did);
+    _notificationSettings.removeWhere((s) => s.accountDid == did);
     _saveAccounts();
-    notifyListeners();
+    if (!hadSettings && _tokens.last == null) {
+      // The backend has never heard of this device, so there is nothing to
+      // update. Asking for a token now could show a permission prompt.
+      notifyListeners();
+      return;
+    }
+    await saveNotificationSettings();
   }
 
   /// Adds [settings], skipping any followed user that already has one.

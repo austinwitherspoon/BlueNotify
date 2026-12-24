@@ -150,9 +150,15 @@ void main() {
 
   testWidgets('deletes all data once confirmed', (t) async {
     await open(t);
+    services.backend.notifications = [
+      {'id': 1, 'created_at': '2025-01-01T00:00:00'},
+    ];
+    await services.app.history.reload();
+    expect(services.app.history.notifications, hasLength(1));
     await t.tapAndSettle(find.text('Delete all BlueNotify account data'));
     await t.tapAndSettle(find.text('Remove'));
     expect(find.text('Account data removed.'), findsOneWidget);
+    expect(services.app.history.notifications, isEmpty);
     expect(find.text('No active accounts.'), findsOneWidget);
   });
 

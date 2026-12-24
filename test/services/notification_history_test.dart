@@ -78,4 +78,67 @@ void main() {
     await removal;
     expect(ids(), [3, 2, 1]);
   });
+
+  test('stays quiet if a reload that was replaced fails', () async {
+    final history = services.app.history;
+    final messages = <String>[];
+    history.errors.listen(messages.add);
+    final slowFailure = Completer<void>();
+    services.backend.beforeResponse = (_) =>
+        services.backend.requests.length > 1
+            ? Future.value()
+            : slowFailure.future;
+    final slow = history.reload();
+    await pumpEventQueue();
+    await history.reload();
+    slowFailure.completeError(Exception('offline'));
+    await slow;
+    await pumpEventQueue();
+    expect(messages, isEmpty);
+    expect(ids(), [3, 2, 1]);
+  });
+
+  group('while a notification is being deleted', () {
+    late Completer<void> deletion;
+    late Future<void> removal;
+    final messages = <String>[];
+
+    setUp(() async {
+      deletion = Completer<void>();
+      messages.clear();
+      final history = services.app.history;
+      history.errors.listen(messages.add);
+      await history.reload();
+      services.backend.beforeResponse = (request) =>
+          request.method == 'DELETE' && request.url.path.endsWith('/2')
+              ? deletion.future
+              : Future.value();
+      removal = history.remove(history.notifications[1]);
+      await pumpEventQueue();
+    });
+
+    test('a reload does not bring it back', () async {
+      await services.app.history.reload();
+      expect(ids(), [3, 1]);
+      deletion.complete();
+      await removal;
+      expect(ids(), [3, 1]);
+    });
+
+    test('a reload does not stop it being put back on failure', () async {
+      await services.app.history.reload();
+      deletion.completeError(Exception('offline'));
+      await removal;
+      expect(ids(), [3, 2, 1]);
+    });
+
+    test('clearing everything means it is not put back', () async {
+      await services.app.history.clear();
+      deletion.completeError(Exception('offline'));
+      await removal;
+      await pumpEventQueue();
+      expect(ids(), isEmpty);
+      expect(messages, isEmpty);
+    });
+  });
 }

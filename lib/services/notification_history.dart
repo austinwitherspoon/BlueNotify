@@ -34,6 +34,13 @@ class NotificationHistory extends ChangeNotifier {
   DateTime? _loadedAt;
   int _latestReload = 0;
 
+  /// IDs the user has deleted. A reload that started before the backend
+  /// deleted them would otherwise bring them back.
+  final _removedIds = <int>{};
+
+  /// Changes whenever the whole history is discarded.
+  int _generation = 0;
+
   /// The notifications, in the order chosen by the user.
   List<ServerNotification> get notifications =>
       UnmodifiableListView(_notifications);
@@ -78,12 +85,15 @@ class NotificationHistory extends ChangeNotifier {
     try {
       final notifications = await _api.getNotifications(await _tokens.get());
       if (thisReload != _latestReload) return;
-      _notifications = notifications;
+      _notifications = [
+        for (final notification in notifications)
+          if (!_removedIds.contains(notification.id)) notification,
+      ];
       _sort();
       _loadedAt = DateTime.now();
     } catch (e, stackTrace) {
-      _reportError('Error loading notifications', e, stackTrace);
       if (thisReload != _latestReload) return;
+      _reportError('Error loading notifications', e, stackTrace);
     }
     _isLoading = false;
     notifyListeners();
@@ -94,14 +104,19 @@ class NotificationHistory extends ChangeNotifier {
     final index = _notifications.indexOf(notification);
     if (index < 0) return;
     Logs.info('Removing notification at index $index');
+    final generation = _generation;
     _notifications.removeAt(index);
+    _removedIds.add(notification.id);
     notifyListeners();
     try {
       await _api.deleteNotification(await _tokens.get(), notification.id);
       Logs.info('Notification deleted successfully');
     } catch (e, stackTrace) {
-      _notifications.insert(
-          index.clamp(0, _notifications.length), notification);
+      _removedIds.remove(notification.id);
+      // There is nothing to put back if everything has since been deleted.
+      if (generation != _generation) return;
+      _notifications.add(notification);
+      _sort();
       notifyListeners();
       _reportError('Error deleting notification', e, stackTrace);
     }
@@ -116,17 +131,28 @@ class NotificationHistory extends ChangeNotifier {
       return;
     }
     Logs.info('Notifications cleared');
-    // Ignore any reload that started before the history was cleared.
-    _latestReload++;
-    _notifications = [];
-    _isLoading = false;
-    notifyListeners();
+    _discardAll();
+  }
+
+  /// Forgets the history, for when the backend no longer has it.
+  void reset() {
+    _loadedAt = null;
+    _discardAll();
   }
 
   /// Switches between newest first and oldest first.
   void toggleSortOrder() {
     _settings.newestFirst = !_settings.newestFirst;
     _sort();
+    notifyListeners();
+  }
+
+  void _discardAll() {
+    _generation++;
+    // Ignore any reload that has already started.
+    _latestReload++;
+    _notifications = [];
+    _isLoading = false;
     notifyListeners();
   }
 

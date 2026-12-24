@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fakes.dart';
@@ -29,5 +31,25 @@ void main() {
     services.messaging.isPermitted = false;
     expect(await services.app.tokens.requestPermission(), isFalse);
     expect(services.app.tokens.last, isNull);
+  });
+
+  testWidgets('gives up if Firebase does not answer', (t) async {
+    final services = await TestServices.create(settings: [settingFor('Carol')]);
+    services.messaging.tokenGate = Completer<void>().future;
+    final errors = <Object>[];
+    for (final action in [
+      services.app.tokens.refresh,
+      services.app.tokens.reset,
+      services.app.settings.saveNotificationSettings,
+    ]) {
+      unawaited(action().then<void>((_) {}, onError: errors.add));
+    }
+
+    await t.pump(const Duration(seconds: 29));
+    expect(errors, isEmpty);
+    await t.pump(const Duration(seconds: 1));
+    expect(errors, everyElement(isA<TimeoutException>()));
+    expect(errors, hasLength(3));
+    expect(services.backend.requests, isEmpty);
   });
 }

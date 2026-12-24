@@ -55,6 +55,9 @@ class FakePushMessaging extends PushMessaging {
   bool isPermitted = true;
   int permissionRequests = 0;
   RemoteMessage? initialMessage;
+
+  /// If set, Firebase does not answer token requests until this completes.
+  Future<void>? tokenGate;
   final messages = StreamController<RemoteMessage>.broadcast();
   final openedMessages = StreamController<RemoteMessage>.broadcast();
 
@@ -74,10 +77,16 @@ class FakePushMessaging extends PushMessaging {
   }
 
   @override
-  Future<String?> getToken() async => token;
+  Future<String?> getToken() async {
+    await tokenGate;
+    return token;
+  }
 
   @override
-  Future<void> deleteToken() async => token = 'new-token';
+  Future<void> deleteToken() async {
+    await tokenGate;
+    token = 'new-token';
+  }
 }
 
 class FakeBlueskyService implements BlueskyService {

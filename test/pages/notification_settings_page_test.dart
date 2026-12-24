@@ -165,6 +165,25 @@ void main() {
     );
   });
 
+  testWidgets('says so if there is no push token, and can be retried',
+      (t) async {
+    final services = await TestServices.create(accounts: [alice], token: null);
+    services.messaging.token = null;
+    await t.pumpApp(services, tab: tab);
+    await t.tapAndSettle(find.byType(FloatingActionButton));
+    expect(
+      find.textContaining('Could not set up notifications'),
+      findsOneWidget,
+    );
+    expect(find.byType(FollowPickerDialog), findsNothing);
+
+    // Wait for the message to go away, as it covers the button.
+    await t.pumpAndSettle(const Duration(seconds: 5));
+    services.messaging.token = 'token';
+    await t.tapAndSettle(find.byType(FloatingActionButton));
+    expect(find.byType(FollowPickerDialog), findsOneWidget);
+  });
+
   testWidgets('offers to connect an account if there is none', (t) async {
     await t.pumpApp(await TestServices.create(), tab: tab);
     await t.tapAndSettle(find.byType(FloatingActionButton));

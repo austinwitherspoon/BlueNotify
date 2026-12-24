@@ -137,6 +137,22 @@ void main() {
     await t.tapAndSettle(find.text('Restore Settings'));
     expect(find.text('Settings restored successfully.'), findsOneWidget);
     expect(find.text('bob.bsky.social'), findsOneWidget);
+    expect(services.backend.uploads, hasLength(1));
+  });
+
+  testWidgets('says so if restored settings could not be synced', (t) async {
+    await open(t);
+    filePicker.fileToOpen = utf8.encode(
+      jsonEncode({
+        'accounts': [bob],
+        'notificationSettings': [settingFor('Dave')],
+      }),
+    );
+    services.backend.statusCode = 500;
+    await t.tapAndSettle(find.text('Restore Settings'));
+    expect(find.textContaining('could not be synced'), findsOneWidget);
+    expect(find.textContaining('Restore failed'), findsNothing);
+    expect(find.text('bob.bsky.social'), findsOneWidget);
   });
 
   testWidgets('a broken backup file shows an error and changes nothing',
@@ -158,6 +174,8 @@ void main() {
     await t.tapAndSettle(find.text('Delete all BlueNotify account data'));
     await t.tapAndSettle(find.text('Remove'));
     expect(find.text('Account data removed.'), findsOneWidget);
+    expect(services.app.history.notifications, isEmpty);
+    await services.app.history.reload();
     expect(services.app.history.notifications, isEmpty);
     expect(find.text('No active accounts.'), findsOneWidget);
   });

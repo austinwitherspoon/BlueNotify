@@ -15,6 +15,7 @@ void main() {
   group('FollowPickerController', () {
     late FakeBlueskyService bluesky;
     late FollowPickerController controller;
+    List<Profile>? loaded;
 
     setUp(() {
       bluesky = FakeBlueskyService()
@@ -23,6 +24,7 @@ void main() {
         bluesky: bluesky,
         accountDid: alice.did,
         isAlreadyAdded: (profile) => profile.did == 'did:Erin',
+        onLoaded: (following) => loaded = following,
       );
       addTearDown(controller.dispose);
     });
@@ -34,6 +36,7 @@ void main() {
       await controller.loadFollowing();
       expect(names(), ['Carol', 'Dave']);
       expect(controller.message, isNull);
+      expect(loaded, hasLength(3));
     });
 
     testWidgets('searches follows without using the network', (t) async {

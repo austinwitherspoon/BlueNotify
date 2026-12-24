@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'package:blue_notify/models/account_reference.dart';
 import 'package:blue_notify/models/notification_setting.dart';
 import 'package:blue_notify/models/post_type.dart';
+import 'package:blue_notify/models/profile.dart';
 import 'package:blue_notify/services/blue_notify_api.dart';
 import 'package:blue_notify/services/logs.dart';
 import 'package:blue_notify/services/push_tokens.dart';
@@ -135,6 +136,24 @@ class Settings extends ChangeNotifier {
   ) =>
       _replace(setting, setting.copyWith(wordBlockList: words));
 
+  /// Updates the saved names of any followed users found in [profiles].
+  ///
+  /// Names are only for display, so the backend doesn't need to know.
+  void updateNames(Iterable<Profile> profiles) {
+    final byDid = {for (final profile in profiles) profile.did: profile};
+    var changed = false;
+    for (final (index, setting) in _notificationSettings.indexed) {
+      final profile = byDid[setting.followDid];
+      if (profile == null || setting.hasNamesOf(profile)) continue;
+      _notificationSettings[index] = setting.withNamesOf(profile);
+      changed = true;
+    }
+    if (!changed) return;
+    Logs.info('Updating saved names');
+    _saveNotificationSettings();
+    notifyListeners();
+  }
+
   /// Stops all notifications for one followed user.
   Future<void> removeNotificationSetting(NotificationSettingKey key) {
     Logs.info(
@@ -148,7 +167,7 @@ class Settings extends ChangeNotifier {
   /// Saves the settings on the device and sends them to the backend.
   Future<void> saveNotificationSettings() {
     Logs.info('Saving notification settings');
-    unawaited(_writeList(_notificationSettingsKey, _notificationSettings));
+    _saveNotificationSettings();
     notifyListeners();
     return _syncInOrder(_uploadSettings);
   }
@@ -259,6 +278,9 @@ class Settings extends ChangeNotifier {
     Logs.info('Saving accounts');
     unawaited(_writeList(_accountsKey, _accounts));
   }
+
+  void _saveNotificationSettings() =>
+      unawaited(_writeList(_notificationSettingsKey, _notificationSettings));
 
   Future<void> _writeList(String key, List<Object> items) =>
       _preferences.setStringList(key, [for (final i in items) jsonEncode(i)]);

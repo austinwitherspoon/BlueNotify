@@ -289,6 +289,83 @@ void main() {
     expect(services.preferences.getKeys(), isEmpty);
   });
 
+  group('while an earlier change is still uploading', () {
+    late TestServices services;
+    late Completer<void> stalled;
+    late Future<void> earlierChange;
+
+    setUp(() async {
+      final forBob = NotificationSetting(
+        followDid: 'did:Carol',
+        accountDid: bob.did,
+        cachedHandle: 'carol.bsky.social',
+      );
+      services = await TestServices.create(
+        accounts: [alice, bob],
+        settings: [settingFor('Carol'), forBob],
+      );
+      stalled = Completer<void>();
+      services.backend.beforeResponse = (_) =>
+          services.backend.requests.length > 1
+              ? Future.value()
+              : stalled.future;
+      final settings = services.app.settings;
+      earlierChange = settings.setPostTypeEnabled(
+        settings.notificationSettings.first,
+        PostType.reply,
+        enabled: true,
+      );
+      await pumpEventQueue();
+    });
+
+    test('removing an account waits, but other changes do not', () async {
+      final settings = services.app.settings;
+      final uploads = services.backend.uploads;
+      expect(uploads.single['accounts'], hasLength(2));
+
+      final removal = settings.removeAccount(alice.did);
+      await pumpEventQueue();
+      expect(settings.accounts.single.did, bob.did);
+      expect(services.backend.uploads, hasLength(1));
+
+      await settings.setPostTypeEnabled(
+        settings.notificationSettings.single,
+        PostType.repost,
+        enabled: true,
+      );
+      expect(services.backend.uploads, hasLength(2));
+
+      stalled.complete();
+      await Future.wait([earlierChange, removal]);
+      expect(services.backend.uploads, hasLength(3));
+      for (final upload in services.backend.uploads.skip(1)) {
+        expect(upload['accounts'], [
+          {'account_did': bob.did},
+        ]);
+      }
+    });
+
+    test('deleting all data waits, even if that upload fails', () async {
+      final settings = services.app.settings;
+      final removal = settings.removeAccount(alice.did);
+      final deletion = settings.deleteAccountData();
+      await pumpEventQueue();
+      expect(services.backend.log, ['POST /settings/token']);
+
+      stalled.completeError(Exception('offline'));
+      await expectLater(earlierChange, throwsException);
+      await Future.wait([removal, deletion]);
+      expect(services.backend.log, [
+        'POST /settings/token',
+        'POST /settings/token',
+        'DELETE /account',
+        'DELETE /settings/token',
+      ]);
+      expect(settings.accounts, isEmpty);
+      expect(services.preferences.getKeys(), isEmpty);
+    });
+  });
+
   test('keeps local data if the backend cannot delete the account', () async {
     final services = await TestServices.create(accounts: [alice]);
     services.backend.statusCode = 500;

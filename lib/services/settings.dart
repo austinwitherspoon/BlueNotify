@@ -45,6 +45,9 @@ class Settings extends ChangeNotifier {
     _readList(_notificationSettingsKey, NotificationSetting.fromJson),
   );
 
+  /// Completes, without an error, as each upload still running ends.
+  final _runningUploads = <Future<void>>{};
+
   /// The Bluesky accounts the user has connected.
   List<AccountReference> get accounts => UnmodifiableListView(_accounts);
 
@@ -80,13 +83,14 @@ class Settings extends ChangeNotifier {
     _accounts.removeWhere((account) => account.did == did);
     _notificationSettings.removeWhere((s) => s.accountDid == did);
     _saveAccounts();
+    _saveNotificationSettings();
+    notifyListeners();
     if (!hadSettings && _tokens.last == null) {
       // The backend has never heard of this device, so there is nothing to
       // update. Asking for a token now could show a permission prompt.
-      notifyListeners();
       return;
     }
-    await saveNotificationSettings();
+    await _afterRunningUploads(_sendSettings);
   }
 
   /// Adds [settings], skipping any followed user that already has one.
@@ -214,17 +218,19 @@ class Settings extends ChangeNotifier {
   }
 
   /// Deletes everything stored about the user, on the backend and then here.
-  Future<void> deleteAccountData() async {
+  Future<void> deleteAccountData() {
     Logs.info('Deleting all account data');
-    await _api.deleteAccount(
-      token: await _tokens.get(),
-      deviceUuid: await _deviceUuid(),
-    );
-    await _api.deleteSettings(await _tokens.refresh());
-    _accounts = [];
-    _notificationSettings = [];
-    await _preferences.clear();
-    notifyListeners();
+    return _afterRunningUploads(() async {
+      await _api.deleteAccount(
+        token: await _tokens.get(),
+        deviceUuid: await _deviceUuid(),
+      );
+      await _api.deleteSettings(await _tokens.refresh());
+      _accounts = [];
+      _notificationSettings = [];
+      await _preferences.clear();
+      notifyListeners();
+    });
   }
 
   /// Attaches the user's identity to any errors reported from now on.
@@ -260,8 +266,28 @@ class Settings extends ChangeNotifier {
   ) =>
       {for (final setting in settings) setting.key: setting}.values.toList();
 
-  /// Sends all accounts and settings to the backend.
-  Future<void> uploadSettings() async {
+  /// Sends all accounts and settings to the backend straight away.
+  Future<void> uploadSettings() => _track(_sendSettings());
+
+  /// Runs [update] once every upload already running has finished or failed.
+  ///
+  /// For removing data, as an older upload that arrives later would bring the
+  /// data back, and there might never be another upload to correct that.
+  Future<void> _afterRunningUploads(Future<void> Function() update) =>
+      _track(Future.wait(_runningUploads).then((_) => update()));
+
+  /// Remembers [upload] as running until it finishes or fails.
+  Future<void> _track(Future<void> upload) {
+    late final Future<void> settled;
+    // The caller handles a failure; anything waiting only needs it to be over.
+    settled = upload.then((_) {}, onError: (_) {}).whenComplete(() {
+      _runningUploads.remove(settled);
+    });
+    _runningUploads.add(settled);
+    return upload;
+  }
+
+  Future<void> _sendSettings() async {
     final token = await _tokens.refresh();
     updateSentryUser();
     await _api.uploadSettings(

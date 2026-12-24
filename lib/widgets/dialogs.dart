@@ -1,0 +1,79 @@
+/// Dialog and snack bar helpers shared by several screens.
+library;
+
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+/// Asks the user to confirm an action. Returns true only if they confirmed.
+Future<bool> showConfirmDialog(
+  BuildContext context, {
+  required String title,
+  required String message,
+  required String confirmLabel,
+}) async {
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(title),
+      content: Text(message),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          child: const Text('Cancel'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(true),
+          child: Text(confirmLabel),
+        ),
+      ],
+    ),
+  );
+  return confirmed ?? false;
+}
+
+/// Runs [action] behind a loading dialog that the user can't dismiss.
+///
+/// The dialog always closes, even if [action] throws. The error is then passed
+/// on to the caller.
+Future<T> runWithLoadingDialog<T>(
+  BuildContext context,
+  Future<T> Function() action,
+) async {
+  final navigator = Navigator.of(context, rootNavigator: true);
+  final route = DialogRoute<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => const _LoadingDialog(),
+  );
+  unawaited(navigator.push(route));
+  try {
+    return await action();
+  } finally {
+    // Remove this exact route, in case another one is now on top of it or the
+    // user has already closed it with the back button.
+    if (route.isActive) navigator.removeRoute(route);
+  }
+}
+
+/// Shows a short [message] at the bottom of the screen.
+void showSnackBar(BuildContext context, String message) {
+  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+}
+
+class _LoadingDialog extends StatelessWidget {
+  const _LoadingDialog();
+
+  @override
+  Widget build(BuildContext context) {
+    return const AlertDialog(
+      content: Row(
+        children: [
+          CircularProgressIndicator(),
+          SizedBox(width: 5),
+          Text('Loading'),
+        ],
+      ),
+    );
+  }
+}

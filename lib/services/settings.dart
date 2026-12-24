@@ -167,7 +167,7 @@ class Settings extends ChangeNotifier {
     Logs.info('Saving notification settings');
     _saveNotificationSettings();
     notifyListeners();
-    return _uploadSettings();
+    return uploadSettings();
   }
 
   /// Gets a new push token and sends all settings to the backend again.
@@ -194,7 +194,8 @@ class Settings extends ChangeNotifier {
   /// Replaces all accounts and settings with a backup from [exportToJson].
   ///
   /// Throws, leaving everything unchanged, if [json] is not a valid backup.
-  Future<void> importFromJson(String json) async {
+  /// This only changes the device; call [uploadSettings] to update the backend.
+  void importFromJson(String json) {
     final data = jsonDecode(json) as Map<String, dynamic>;
     final accounts = [
       for (final account in data['accounts'] as List<dynamic>)
@@ -208,7 +209,8 @@ class Settings extends ChangeNotifier {
     _accounts = accounts;
     _notificationSettings = _withoutDuplicates(notificationSettings);
     _saveAccounts();
-    await saveNotificationSettings();
+    _saveNotificationSettings();
+    notifyListeners();
   }
 
   /// Deletes everything stored about the user, on the backend and then here.
@@ -258,7 +260,8 @@ class Settings extends ChangeNotifier {
   ) =>
       {for (final setting in settings) setting.key: setting}.values.toList();
 
-  Future<void> _uploadSettings() async {
+  /// Sends all accounts and settings to the backend.
+  Future<void> uploadSettings() async {
     final token = await _tokens.refresh();
     updateSentryUser();
     await _api.uploadSettings(

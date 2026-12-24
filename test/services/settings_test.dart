@@ -175,7 +175,7 @@ void main() {
     }
 
     expectNoDuplicates();
-    await settings.importFromJson(
+    settings.importFromJson(
       jsonEncode({'accounts': <Object>[], 'notificationSettings': duplicates}),
     );
     expectNoDuplicates();
@@ -246,10 +246,13 @@ void main() {
     final backup = source.app.settings.exportToJson();
 
     final target = await TestServices.create();
-    await target.app.settings.importFromJson(backup);
+    target.app.settings.importFromJson(backup);
     expect(target.app.settings.exportToJson(), backup);
     expect(target.preferences.getStringList('accounts'), hasLength(1));
-    expect(target.backend.uploads, hasLength(1));
+    expect(
+      target.preferences.getStringList('notificationSettings'),
+      hasLength(1),
+    );
   });
 
   test('an invalid backup changes nothing', () async {
@@ -258,8 +261,8 @@ void main() {
       'accounts': [bob],
       'notificationSettings': [<String, Object?>{}],
     });
-    await expectLater(
-      services.app.settings.importFromJson(invalid),
+    expect(
+      () => services.app.settings.importFromJson(invalid),
       throwsA(anything),
     );
     expect(services.app.settings.accounts.single.did, alice.did);

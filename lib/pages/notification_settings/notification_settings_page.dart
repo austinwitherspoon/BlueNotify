@@ -3,6 +3,7 @@ import 'package:blue_notify/models/profile.dart';
 import 'package:blue_notify/pages/notification_settings/account_dialogs.dart';
 import 'package:blue_notify/pages/notification_settings/follow_picker_dialog.dart';
 import 'package:blue_notify/pages/notification_settings/notification_setting_tile.dart';
+import 'package:blue_notify/services/logs.dart';
 import 'package:blue_notify/services/push_tokens.dart';
 import 'package:blue_notify/services/settings.dart';
 import 'package:blue_notify/widgets/dialogs.dart';
@@ -54,7 +55,17 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage> {
   Future<void> _addNotifications() async {
     final settings = context.read<Settings>();
     final messenger = ScaffoldMessenger.of(context);
-    await context.read<PushTokens>().requestPermission();
+    try {
+      await context.read<PushTokens>().requestPermission();
+    } catch (e, stackTrace) {
+      Logs.report('Could not get a push token', e, stackTrace);
+      if (!mounted) return;
+      showSnackBar(
+        context,
+        'Could not set up notifications. Check your connection and try again.',
+      );
+      return;
+    }
     if (!mounted) return;
 
     final accounts = settings.accounts;

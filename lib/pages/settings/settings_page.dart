@@ -130,7 +130,13 @@ class SettingsPage extends StatelessWidget {
       failureMessage: 'Restore failed',
       action: () async {
         final json = utf8.decode(result.files.single.bytes!);
-        await settings.importFromJson(json);
+        settings.importFromJson(json);
+        try {
+          await settings.uploadSettings();
+        } catch (e, stackTrace) {
+          Logs.report('Could not upload restored settings', e, stackTrace);
+          return 'Settings restored on this device, but could not be synced. Try "Force Resync".';
+        }
         return 'Settings restored successfully.';
       },
     );

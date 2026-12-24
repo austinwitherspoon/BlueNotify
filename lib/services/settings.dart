@@ -1,0 +1,268 @@
+import 'dart:async';
+import 'dart:collection';
+import 'dart:convert';
+
+import 'package:blue_notify/models/account_reference.dart';
+import 'package:blue_notify/models/notification_setting.dart';
+import 'package:blue_notify/models/post_type.dart';
+import 'package:blue_notify/services/blue_notify_api.dart';
+import 'package:blue_notify/services/logs.dart';
+import 'package:blue_notify/services/push_tokens.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_udid/flutter_udid.dart';
+import 'package:sentry_flutter/sentry_flutter.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// The user's connected accounts, notification settings and preferences.
+///
+/// Changes are saved on the device and listeners are notified straight away.
+/// Notification settings are then sent to the backend; methods that change them
+/// return a future that completes once the backend has accepted the change.
+class Settings extends ChangeNotifier {
+  Settings({
+    required SharedPreferences preferences,
+    required BlueNotifyApi api,
+    required PushTokens tokens,
+    Future<String?> Function() readDeviceUuid = _readDeviceUuid,
+  })  : _preferences = preferences,
+        _api = api,
+        _tokens = tokens,
+        _deviceUuid = readDeviceUuid;
+
+  static const _accountsKey = 'accounts';
+  static const _notificationSettingsKey = 'notificationSettings';
+  static const _newestFirstKey = 'newestFirst';
+
+  final SharedPreferences _preferences;
+  final BlueNotifyApi _api;
+  final PushTokens _tokens;
+  final Future<String?> Function() _deviceUuid;
+
+  late List<AccountReference> _accounts =
+      _readList(_accountsKey, AccountReference.fromJson);
+  late List<NotificationSetting> _notificationSettings =
+      _readList(_notificationSettingsKey, NotificationSetting.fromJson);
+
+  /// Completes when every backend update requested so far has finished.
+  Future<void> _pendingSync = Future.value();
+
+  /// The Bluesky accounts the user has connected.
+  List<AccountReference> get accounts => UnmodifiableListView(_accounts);
+
+  /// Who the user is notified about, and for which posts.
+  List<NotificationSetting> get notificationSettings =>
+      UnmodifiableListView(_notificationSettings);
+
+  /// Whether the notification history shows the newest first.
+  bool get newestFirst => _preferences.getBool(_newestFirstKey) ?? true;
+
+  set newestFirst(bool value) =>
+      unawaited(_preferences.setBool(_newestFirstKey, value));
+
+  /// Connects [account], unless it is already connected.
+  void addAccount(AccountReference account) {
+    Logs.info('Adding account with DID: ${account.did}');
+    if (_accounts.any((existing) => existing.did == account.did)) {
+      Logs.info('Account already exists, not adding');
+      return;
+    }
+    _accounts.add(account);
+    _saveAccounts();
+    notifyListeners();
+  }
+
+  /// Disconnects the account with this [did].
+  void removeAccount(String did) {
+    Logs.info('Removing account with DID: $did');
+    _accounts.removeWhere((account) => account.did == did);
+    _saveAccounts();
+    notifyListeners();
+  }
+
+  /// Adds [settings], skipping any followed user that already has one.
+  Future<void> addNotificationSettings(Iterable<NotificationSetting> settings) {
+    final existing = {for (final s in _notificationSettings) s.key};
+    for (final setting in settings) {
+      if (!existing.add(setting.key)) continue;
+      Logs.info('Adding notification setting for ${setting.followDid}');
+      _notificationSettings.add(setting);
+    }
+    return saveNotificationSettings();
+  }
+
+  /// Turns notifications for one [type] of post on or off.
+  Future<void> setPostTypeEnabled(
+    NotificationSetting setting,
+    PostType type, {
+    required bool enabled,
+  }) {
+    Logs.info(
+      '${enabled ? 'Adding' : 'Removing'} post type $type '
+      'for ${setting.followDid}',
+    );
+    return _replace(
+      setting,
+      setting.copyWith(
+        postTypes: enabled
+            ? {...setting.postTypes, type}
+            : setting.postTypes.difference({type}),
+      ),
+    );
+  }
+
+  /// Only notify about posts containing one of [words]; empty allows all posts.
+  Future<void> setWordAllowList(
+    NotificationSetting setting,
+    List<String> words,
+  ) =>
+      _replace(setting, setting.copyWith(wordAllowList: words));
+
+  /// Never notify about posts containing any of [words].
+  Future<void> setWordBlockList(
+    NotificationSetting setting,
+    List<String> words,
+  ) =>
+      _replace(setting, setting.copyWith(wordBlockList: words));
+
+  /// Stops all notifications for one followed user.
+  Future<void> removeNotificationSetting(NotificationSettingKey key) {
+    Logs.info(
+      'Removing notification setting for ${key.followDid} '
+      '(account ${key.accountDid})',
+    );
+    _notificationSettings.removeWhere((setting) => setting.key == key);
+    return saveNotificationSettings();
+  }
+
+  /// Saves the settings on the device and sends them to the backend.
+  Future<void> saveNotificationSettings() {
+    Logs.info('Saving notification settings');
+    unawaited(_writeList(_notificationSettingsKey, _notificationSettings));
+    notifyListeners();
+    return _syncInOrder(_uploadSettings);
+  }
+
+  /// Gets a new push token and sends all settings to the backend again.
+  ///
+  /// Fixes devices whose token has stopped receiving notifications.
+  Future<void> forceResync() async {
+    Logs.info('Forcing resync');
+    if (!kIsWeb) await _tokens.reset();
+    await saveNotificationSettings();
+  }
+
+  /// Rereads preferences from disk, in case they changed in the background.
+  Future<void> reload() async {
+    await _preferences.reload();
+    notifyListeners();
+  }
+
+  /// Returns all accounts and notification settings as JSON.
+  String exportToJson() => jsonEncode({
+        'accounts': _accounts,
+        'notificationSettings': _notificationSettings,
+      });
+
+  /// Replaces all accounts and settings with a backup from [exportToJson].
+  ///
+  /// Throws, leaving everything unchanged, if [json] is not a valid backup.
+  Future<void> importFromJson(String json) async {
+    final data = jsonDecode(json) as Map<String, dynamic>;
+    final accounts = [
+      for (final account in data['accounts'] as List<dynamic>)
+        AccountReference.fromJson(account as Map<String, dynamic>),
+    ];
+    final notificationSettings = [
+      for (final setting in data['notificationSettings'] as List<dynamic>)
+        NotificationSetting.fromJson(setting as Map<String, dynamic>),
+    ];
+
+    _accounts = accounts;
+    _notificationSettings = notificationSettings;
+    _saveAccounts();
+    await saveNotificationSettings();
+  }
+
+  /// Deletes everything stored about the user, on the backend and then here.
+  Future<void> deleteAccountData() {
+    Logs.info('Deleting all account data');
+    return _syncInOrder(() async {
+      await _api.deleteAccount(
+        token: await _tokens.get(),
+        deviceUuid: await _deviceUuid(),
+      );
+      await _api.deleteSettings(await _tokens.refresh());
+      _accounts = [];
+      _notificationSettings = [];
+      await _preferences.clear();
+      notifyListeners();
+    });
+  }
+
+  /// Attaches the user's identity to any errors reported from now on.
+  void updateSentryUser() {
+    final account = _accounts.firstOrNull;
+    final user = SentryUser(
+      id: _tokens.last,
+      username: account?.did,
+      name: account?.login,
+    );
+    Sentry.configureScope((scope) => scope.setUser(user));
+  }
+
+  Future<void> _replace(NotificationSetting old, NotificationSetting updated) {
+    // Look for the exact row first, as older versions could store duplicates.
+    var index = _notificationSettings.indexOf(old);
+    if (index < 0) {
+      index = _notificationSettings.indexWhere((s) => s.key == old.key);
+    }
+    if (index < 0) return Future.value();
+    _notificationSettings[index] = updated;
+    return saveNotificationSettings();
+  }
+
+  /// Runs backend updates one at a time, in the order they were requested.
+  ///
+  /// Each upload replaces everything on the backend. Without this, quickly
+  /// flipping two switches could leave the older state saved there.
+  Future<void> _syncInOrder(Future<void> Function() sync) {
+    final result = _pendingSync.then((_) => sync());
+    // The caller handles a failure; it must not stop later updates.
+    _pendingSync = result.then((_) {}, onError: (_) {});
+    return result;
+  }
+
+  Future<void> _uploadSettings() async {
+    final token = await _tokens.refresh();
+    updateSentryUser();
+    await _api.uploadSettings(
+      token: token,
+      accounts: _accounts,
+      notificationSettings: _notificationSettings,
+      deviceUuid: await _deviceUuid(),
+    );
+    Logs.info('Notification settings saved');
+  }
+
+  void _saveAccounts() {
+    Logs.info('Saving accounts');
+    unawaited(_writeList(_accountsKey, _accounts));
+  }
+
+  Future<void> _writeList(String key, List<Object> items) =>
+      _preferences.setStringList(key, [for (final i in items) jsonEncode(i)]);
+
+  List<T> _readList<T>(String key, T Function(Map<String, dynamic>) fromJson) {
+    Logs.info('Loading $key');
+    return [
+      for (final item in _preferences.getStringList(key) ?? const <String>[])
+        fromJson(jsonDecode(item) as Map<String, dynamic>),
+    ];
+  }
+
+  /// Reads an ID that stays the same when the push token changes.
+  ///
+  /// Browsers have no such ID, so this returns null on web.
+  static Future<String?> _readDeviceUuid() async =>
+      kIsWeb ? null : await FlutterUdid.udid;
+}

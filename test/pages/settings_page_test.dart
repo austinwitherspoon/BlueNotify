@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -178,6 +179,28 @@ void main() {
     await services.app.history.reload();
     expect(services.app.history.notifications, isEmpty);
     expect(find.text('No active accounts.'), findsOneWidget);
+  });
+
+  testWidgets('going back does not interrupt deleting all data', (t) async {
+    await open(t);
+    final deletion = Completer<void>();
+    services.backend.beforeResponse = (_) => deletion.future;
+    await t.tapAndSettle(find.text('Delete all BlueNotify account data'));
+    await t.tap(find.text('Remove'));
+    // The loading spinner never settles, so wait a fixed time instead.
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 500));
+    expect(find.text('Loading'), findsOneWidget);
+
+    await t.binding.handlePopRoute();
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 500));
+    expect(find.text('Loading'), findsOneWidget);
+
+    deletion.complete();
+    await t.pumpAndSettle();
+    expect(find.text('Loading'), findsNothing);
+    expect(find.text('Account data removed.'), findsOneWidget);
   });
 
   testWidgets('sends an error report', (t) async {

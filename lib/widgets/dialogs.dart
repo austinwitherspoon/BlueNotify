@@ -33,19 +33,26 @@ Future<bool> showConfirmDialog(
   return confirmed ?? false;
 }
 
-/// Runs [action] behind a loading dialog that the user can't dismiss.
+/// Runs [action] behind a loading dialog.
+///
+/// The user can close the dialog early with the back button, which does not stop
+/// [action], unless [canClose] is false.
 ///
 /// The dialog always closes, even if [action] throws. The error is then passed
 /// on to the caller.
 Future<T> runWithLoadingDialog<T>(
   BuildContext context,
-  Future<T> Function() action,
-) async {
+  Future<T> Function() action, {
+  bool canClose = true,
+}) async {
   final navigator = Navigator.of(context, rootNavigator: true);
   final route = DialogRoute<void>(
     context: context,
     barrierDismissible: false,
-    builder: (_) => const _LoadingDialog(),
+    builder: (_) => PopScope(
+      canPop: canClose,
+      child: const _LoadingDialog(),
+    ),
   );
   unawaited(navigator.push(route));
   try {

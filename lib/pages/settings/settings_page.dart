@@ -144,6 +144,8 @@ class SettingsPage extends StatelessWidget {
     await _runAndShowResult(
       context,
       failureMessage: 'Could not remove account data',
+      // Uploading a change made during the deletion would recreate the data.
+      canClose: false,
       action: () async {
         await settings.deleteAccountData();
         history.reset();
@@ -160,10 +162,11 @@ class SettingsPage extends StatelessWidget {
     BuildContext context, {
     required String failureMessage,
     required Future<String?> Function() action,
+    bool canClose = true,
   }) async {
     String? message;
     try {
-      message = await runWithLoadingDialog(context, action);
+      message = await runWithLoadingDialog(context, action, canClose: canClose);
     } catch (e, stackTrace) {
       Logs.report(failureMessage, e, stackTrace);
       message = '$failureMessage: $e';

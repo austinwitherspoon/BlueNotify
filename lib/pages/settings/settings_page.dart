@@ -8,7 +8,6 @@ import 'package:blue_notify/services/notification_history.dart';
 import 'package:blue_notify/services/push_tokens.dart';
 import 'package:blue_notify/services/settings.dart';
 import 'package:blue_notify/widgets/dialogs.dart';
-import 'package:blue_notify/widgets/shoutout.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -20,44 +19,33 @@ class SettingsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Leave the banner out if it would crowd out the settings.
-    final hasRoomForShoutOut = MediaQuery.sizeOf(context).height > 650 &&
-        MediaQuery.textScalerOf(context).scale(10) < 20;
-
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
-      body: Column(
+      body: ListView(
         children: [
-          Expanded(
-            child: ListView(
-              children: [
-                SettingsButton(
-                  label: 'Force Resync',
-                  onPressed: () => _forceResync(context),
-                ),
-                SettingsButton(
-                  label: 'Send Error Report to Developer',
-                  onPressed: () => _sendErrorReport(context),
-                ),
-                const Divider(),
-                const AccountSection(),
-                const Divider(),
-                SettingsButton(
-                  label: 'Backup Settings',
-                  onPressed: () => _backUp(context),
-                ),
-                SettingsButton(
-                  label: 'Restore Settings',
-                  onPressed: () => _restore(context),
-                ),
-                SettingsButton(
-                  label: 'Delete all BlueNotify account data',
-                  onPressed: () => _deleteAccountData(context),
-                ),
-              ],
-            ),
+          SettingsButton(
+            label: 'Force Resync',
+            onPressed: () => _forceResync(context),
           ),
-          if (hasRoomForShoutOut) const ShoutOut(),
+          SettingsButton(
+            label: 'Send Error Report to Developer',
+            onPressed: () => _sendErrorReport(context),
+          ),
+          const Divider(),
+          const AccountSection(),
+          const Divider(),
+          SettingsButton(
+            label: 'Backup Settings',
+            onPressed: () => _backUp(context),
+          ),
+          SettingsButton(
+            label: 'Restore Settings',
+            onPressed: () => _restore(context),
+          ),
+          SettingsButton(
+            label: 'Delete all BlueNotify account data',
+            onPressed: () => _deleteAccountData(context),
+          ),
         ],
       ),
     );

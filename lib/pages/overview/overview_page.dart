@@ -6,7 +6,6 @@ import 'package:blue_notify/pages/overview/notification_list.dart';
 import 'package:blue_notify/services/notification_history.dart';
 import 'package:blue_notify/services/settings.dart';
 import 'package:blue_notify/widgets/dialogs.dart';
-import 'package:blue_notify/widgets/shoutout.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -45,14 +44,7 @@ class _OverviewPageState extends State<OverviewPage> {
         title: const Text('Overview'),
         actions: hasAccounts ? const [_SortButton(), _ClearButton()] : null,
       ),
-      body: hasAccounts
-          ? const Column(
-              children: [
-                Expanded(child: NotificationList()),
-                ShoutOut.small(),
-              ],
-            )
-          : const _NoAccounts(),
+      body: hasAccounts ? const NotificationList() : const _NoAccounts(),
     );
   }
 }

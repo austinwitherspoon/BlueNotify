@@ -1,0 +1,154 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../support/fakes.dart';
+import '../support/pump_app.dart';
+
+/// Answers file dialogs without showing them.
+class FakeFilePicker extends FilePicker {
+  Uint8List? fileToOpen;
+  Uint8List? savedFile;
+  bool isCancelled = false;
+
+  @override
+  Future<FilePickerResult?> pickFiles({
+    String? dialogTitle,
+    String? initialDirectory,
+    FileType type = FileType.any,
+    List<String>? allowedExtensions,
+    dynamic Function(FilePickerStatus)? onFileLoading,
+    bool allowCompression = true,
+    int compressionQuality = 30,
+    bool allowMultiple = false,
+    bool withData = false,
+    bool withReadStream = false,
+    bool lockParentWindow = false,
+    bool readSequential = false,
+  }) async {
+    final bytes = fileToOpen;
+    if (bytes == null) return null;
+    return FilePickerResult(
+      [PlatformFile(name: 'backup.json', size: bytes.length, bytes: bytes)],
+    );
+  }
+
+  @override
+  Future<String?> saveFile({
+    String? dialogTitle,
+    String? fileName,
+    String? initialDirectory,
+    FileType type = FileType.any,
+    List<String>? allowedExtensions,
+    Uint8List? bytes,
+    bool lockParentWindow = false,
+  }) async {
+    if (isCancelled) return null;
+    savedFile = bytes;
+    return '/backups/$fileName';
+  }
+}
+
+void main() {
+  late TestServices services;
+  late FakeFilePicker filePicker;
+
+  setUp(() async {
+    FilePicker.platform = filePicker = FakeFilePicker();
+    services = await TestServices.create(
+      accounts: [alice],
+      settings: [settingFor('Carol')],
+    );
+  });
+
+  /// Opens the settings tab on a screen tall enough to show every button.
+  Future<void> open(WidgetTester t) async {
+    t.view
+      ..physicalSize = const Size(400, 1200)
+      ..devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpApp(services, tab: 'Settings');
+  }
+
+  testWidgets('force resync reports success', (t) async {
+    await open(t);
+    await t.tapAndSettle(find.text('Force Resync'));
+    expect(find.text('Resync completed'), findsOneWidget);
+    expect(services.backend.log, contains('POST /settings/new-token'));
+  });
+
+  testWidgets('a failed resync does not leave the app stuck', (t) async {
+    await open(t);
+    services.backend.statusCode = 503;
+    await t.tapAndSettle(find.text('Force Resync'));
+    expect(find.text('Loading'), findsNothing);
+    expect(find.text('Resync failed: network error 503'), findsOneWidget);
+  });
+
+  testWidgets('removes an account once confirmed', (t) async {
+    await open(t);
+    await t.tapAndSettle(find.byIcon(Icons.remove_circle));
+    await t.tapAndSettle(find.text('Remove'));
+    expect(find.text('No active accounts.'), findsOneWidget);
+    expect(services.app.settings.accounts, isEmpty);
+  });
+
+  testWidgets('backs up settings', (t) async {
+    await open(t);
+    await t.tapAndSettle(find.text('Backup Settings'));
+    expect(find.text('Settings backed up successfully.'), findsOneWidget);
+    expect(
+      utf8.decode(filePicker.savedFile!),
+      services.app.settings.exportToJson(),
+    );
+  });
+
+  testWidgets('does not claim a cancelled backup was saved', (t) async {
+    await open(t);
+    filePicker.isCancelled = true;
+    await t.tapAndSettle(find.text('Backup Settings'));
+    expect(find.byType(SnackBar), findsNothing);
+    expect(find.text('Loading'), findsNothing);
+  });
+
+  testWidgets('restores settings', (t) async {
+    await open(t);
+    filePicker.fileToOpen = utf8.encode(
+      jsonEncode({
+        'accounts': [bob],
+        'notificationSettings': [settingFor('Dave')],
+      }),
+    );
+    await t.tapAndSettle(find.text('Restore Settings'));
+    expect(find.text('Settings restored successfully.'), findsOneWidget);
+    expect(find.text('bob.bsky.social'), findsOneWidget);
+  });
+
+  testWidgets('a broken backup file shows an error and changes nothing',
+      (t) async {
+    await open(t);
+    filePicker.fileToOpen = Uint8List.fromList([0xff, 0xfe]);
+    await t.tapAndSettle(find.text('Restore Settings'));
+    expect(find.textContaining('Restore failed'), findsOneWidget);
+    expect(find.text('alice.bsky.social'), findsOneWidget);
+  });
+
+  testWidgets('deletes all data once confirmed', (t) async {
+    await open(t);
+    await t.tapAndSettle(find.text('Delete all BlueNotify account data'));
+    await t.tapAndSettle(find.text('Remove'));
+    expect(find.text('Account data removed.'), findsOneWidget);
+    expect(find.text('No active accounts.'), findsOneWidget);
+  });
+
+  testWidgets('sends an error report', (t) async {
+    await open(t);
+    await t.tapAndSettle(find.text('Send Error Report to Developer'));
+    await t.enterText(find.byType(TextField), 'It broke');
+    await t.tapAndSettle(find.text('Send'));
+    expect(find.text('Error report sent successfully.'), findsOneWidget);
+  });
+}

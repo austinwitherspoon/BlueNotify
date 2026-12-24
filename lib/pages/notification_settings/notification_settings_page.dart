@@ -5,6 +5,7 @@ import 'package:blue_notify/pages/notification_settings/follow_picker_dialog.dar
 import 'package:blue_notify/pages/notification_settings/notification_setting_tile.dart';
 import 'package:blue_notify/services/push_tokens.dart';
 import 'package:blue_notify/services/settings.dart';
+import 'package:blue_notify/widgets/dialogs.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -52,6 +53,7 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage> {
 
   Future<void> _addNotifications() async {
     final settings = context.read<Settings>();
+    final messenger = ScaffoldMessenger.of(context);
     await context.read<PushTokens>().requestPermission();
     if (!mounted) return;
 
@@ -86,7 +88,7 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage> {
         _expansionVersion++;
       });
     }
-    await settings.addNotificationSettings(added);
+    await warnIfUploadFails(messenger, settings.addNotificationSettings(added));
   }
 
   @override

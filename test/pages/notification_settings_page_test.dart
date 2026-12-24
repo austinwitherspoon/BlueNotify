@@ -172,4 +172,63 @@ void main() {
     await t.tapAndSettle(find.text('Add Account'));
     expect(find.widgetWithText(AppBar, 'Add Account'), findsOneWidget);
   });
+
+  group('warns if the backend could not be updated', () {
+    final warning = find.textContaining('server could not be updated');
+    late TestServices services;
+
+    Future<void> open(WidgetTester t) async {
+      services = await TestServices.create(
+        accounts: [alice],
+        settings: [settingFor('Carol')],
+      );
+      await t.pumpApp(services, tab: tab);
+      services.backend.statusCode = 500;
+    }
+
+    testWidgets('after flipping switches, showing one warning', (t) async {
+      await open(t);
+      await t.tapAndSettle(find.text('Carol'));
+      await t.tap(find.text(PostType.repost.label));
+      await t.tap(find.text(PostType.post.label));
+      await t.pumpAndSettle();
+      expect(warning, findsOneWidget);
+      expect(
+        services.app.settings.notificationSettings.single.postTypes,
+        {PostType.repost},
+      );
+      // The warning would come back if more than one was waiting.
+      await t.pumpAndSettle(const Duration(seconds: 5));
+      expect(warning, findsNothing);
+    });
+
+    testWidgets('after editing words', (t) async {
+      await open(t);
+      await t.tapAndSettle(find.text('Carol'));
+      await t.ensureVisible(find.text('Required words'));
+      await t.tapAndSettle(find.text('Required words'));
+      await t.tapAndSettle(find.text('Save'));
+      expect(warning, findsOneWidget);
+    });
+
+    testWidgets('after deleting a row', (t) async {
+      await open(t);
+      await t.tapAndSettle(find.byIcon(Icons.delete));
+      await t.tapAndSettle(find.text('Delete'));
+      expect(find.text('Carol'), findsNothing);
+      expect(warning, findsOneWidget);
+    });
+
+    testWidgets('after adding someone', (t) async {
+      await open(t);
+      services.bluesky.following = [
+        Profile(did: 'did:Dave', handle: 'dave.example', displayName: 'Dave'),
+      ];
+      await t.tapAndSettle(find.byType(FloatingActionButton));
+      await t.tapAndSettle(find.text('Dave'));
+      await t.tapAndSettle(find.widgetWithText(TextButton, 'Add'));
+      expect(find.text('Dave'), findsOneWidget);
+      expect(warning, findsOneWidget);
+    });
+  });
 }

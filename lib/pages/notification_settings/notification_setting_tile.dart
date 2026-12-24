@@ -56,12 +56,17 @@ class NotificationSettingTile extends StatelessWidget {
 
   Future<void> _confirmAndDelete(BuildContext context) async {
     final settings = context.read<Settings>();
+    final messenger = ScaffoldMessenger.of(context);
     final confirmed = await showConfirmDialog(
       context,
       title: 'Confirm Deletion',
       message: 'Are you sure you want to delete this notification setting?',
       confirmLabel: 'Delete',
     );
-    if (confirmed) await settings.removeNotificationSetting(setting.key);
+    if (!confirmed) return;
+    await warnIfUploadFails(
+      messenger,
+      settings.removeNotificationSetting(setting.key),
+    );
   }
 }

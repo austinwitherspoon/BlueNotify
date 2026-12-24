@@ -3,6 +3,7 @@ library;
 
 import 'dart:async';
 
+import 'package:blue_notify/services/logs.dart';
 import 'package:flutter/material.dart';
 
 /// Asks the user to confirm an action. Returns true only if they confirmed.
@@ -59,6 +60,28 @@ Future<T> runWithLoadingDialog<T>(
 /// Shows a short [message] at the bottom of the screen.
 void showSnackBar(BuildContext context, String message) {
   ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+}
+
+/// Tells the user if [upload] fails, for a change already saved on the device.
+///
+/// Takes a [messenger] rather than a context, as the widget that made the
+/// change may be gone by the time the upload fails.
+Future<void> warnIfUploadFails(
+  ScaffoldMessengerState messenger,
+  Future<void> upload, {
+  String message =
+      'Saved on this device, but the server could not be updated. Try "Force Resync" in Settings.',
+}) async {
+  try {
+    await upload;
+  } catch (e, stackTrace) {
+    Logs.report('Could not upload settings', e, stackTrace);
+    if (!messenger.mounted) return;
+    // Several quick changes can all fail; one warning is enough.
+    messenger
+      ..clearSnackBars()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
 }
 
 class _LoadingDialog extends StatelessWidget {

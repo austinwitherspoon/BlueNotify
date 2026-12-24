@@ -161,18 +161,40 @@ void main() {
     );
   });
 
-  test('changes the right row if an old version stored duplicates', () async {
-    final services = await TestServices.create(
-      settings: [settingFor('Carol'), settingFor('Carol')],
-    );
+  test('drops duplicates from old versions, as the backend does', () async {
+    final newest = settingFor('Carol').copyWith(wordBlockList: ['spoiler']);
+    final duplicates = [settingFor('Carol'), settingFor('Dave'), newest];
+    final services = await TestServices.create(settings: duplicates);
     final settings = services.app.settings;
-    await settings.setPostTypeEnabled(
-      settings.notificationSettings.last,
-      PostType.post,
-      enabled: false,
+    void expectNoDuplicates() {
+      expect(
+        settings.notificationSettings.map((s) => s.cachedName),
+        ['Carol', 'Dave'],
+      );
+      expect(settings.notificationSettings.first.wordBlockList, ['spoiler']);
+    }
+
+    expectNoDuplicates();
+    await settings.importFromJson(
+      jsonEncode({'accounts': <Object>[], 'notificationSettings': duplicates}),
     );
-    expect(settings.notificationSettings.first.postTypes, {PostType.post});
-    expect(settings.notificationSettings.last.postTypes, isEmpty);
+    expectNoDuplicates();
+  });
+
+  test('keeps every change made before the screen updates', () async {
+    final services = await TestServices.create(settings: [settingFor('Carol')]);
+    final settings = services.app.settings;
+    final shown = settings.notificationSettings.single;
+    await Future.wait([
+      settings.setPostTypeEnabled(shown, PostType.reply, enabled: true),
+      settings.setPostTypeEnabled(shown, PostType.repost, enabled: true),
+      settings.setWordAllowList(shown, ['cats']),
+      settings.setWordBlockList(shown, ['spoiler']),
+    ]);
+    final saved = settings.notificationSettings.single;
+    expect(saved.postTypes, {PostType.post, PostType.reply, PostType.repost});
+    expect(saved.wordAllowList, ['cats']);
+    expect(saved.wordBlockList, ['spoiler']);
   });
 
   test('every change uploads all settings straight away', () async {

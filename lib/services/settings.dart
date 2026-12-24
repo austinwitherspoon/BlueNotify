@@ -44,9 +44,6 @@ class Settings extends ChangeNotifier {
   late List<NotificationSetting> _notificationSettings =
       _readList(_notificationSettingsKey, NotificationSetting.fromJson);
 
-  /// Completes when every backend update requested so far has finished.
-  Future<void> _pendingSync = Future.value();
-
   /// The Bluesky accounts the user has connected.
   List<AccountReference> get accounts => UnmodifiableListView(_accounts);
 
@@ -164,12 +161,12 @@ class Settings extends ChangeNotifier {
     return saveNotificationSettings();
   }
 
-  /// Saves the settings on the device and sends them to the backend.
+  /// Saves the settings on the device and sends all of them to the backend.
   Future<void> saveNotificationSettings() {
     Logs.info('Saving notification settings');
     _saveNotificationSettings();
     notifyListeners();
-    return _syncInOrder(_uploadSettings);
+    return _uploadSettings();
   }
 
   /// Gets a new push token and sends all settings to the backend again.
@@ -214,19 +211,17 @@ class Settings extends ChangeNotifier {
   }
 
   /// Deletes everything stored about the user, on the backend and then here.
-  Future<void> deleteAccountData() {
+  Future<void> deleteAccountData() async {
     Logs.info('Deleting all account data');
-    return _syncInOrder(() async {
-      await _api.deleteAccount(
-        token: await _tokens.get(),
-        deviceUuid: await _deviceUuid(),
-      );
-      await _api.deleteSettings(await _tokens.refresh());
-      _accounts = [];
-      _notificationSettings = [];
-      await _preferences.clear();
-      notifyListeners();
-    });
+    await _api.deleteAccount(
+      token: await _tokens.get(),
+      deviceUuid: await _deviceUuid(),
+    );
+    await _api.deleteSettings(await _tokens.refresh());
+    _accounts = [];
+    _notificationSettings = [];
+    await _preferences.clear();
+    notifyListeners();
   }
 
   /// Attaches the user's identity to any errors reported from now on.
@@ -249,17 +244,6 @@ class Settings extends ChangeNotifier {
     if (index < 0) return Future.value();
     _notificationSettings[index] = updated;
     return saveNotificationSettings();
-  }
-
-  /// Runs backend updates one at a time, in the order they were requested.
-  ///
-  /// Each upload replaces everything on the backend. Without this, quickly
-  /// flipping two switches could leave the older state saved there.
-  Future<void> _syncInOrder(Future<void> Function() sync) {
-    final result = _pendingSync.then((_) => sync());
-    // The caller handles a failure; it must not stop later updates.
-    _pendingSync = result.then((_) {}, onError: (_) {});
-    return result;
   }
 
   Future<void> _uploadSettings() async {

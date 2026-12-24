@@ -175,34 +175,34 @@ void main() {
     expect(settings.notificationSettings.last.postTypes, isEmpty);
   });
 
-  test('uploads one at a time, so the newest state is saved last', () async {
-    final services = await TestServices.create(settings: [settingFor('Carol')]);
+  test('every change uploads all settings straight away', () async {
+    final services = await TestServices.create(
+      settings: [settingFor('Carol'), settingFor('Dave')],
+    );
     final settings = services.app.settings;
-    final firstUpload = Completer<void>();
-    services.backend.beforeResponse = (_) =>
-        services.backend.uploads.length == 1
-            ? firstUpload.future
-            : Future.value();
+    final stalled = Completer<void>();
+    services.backend.beforeResponse = (_) => stalled.future;
 
-    final first = settings.setPostTypeEnabled(
-      settings.notificationSettings.single,
-      PostType.reply,
-      enabled: true,
-    );
-    final second = settings.setPostTypeEnabled(
-      settings.notificationSettings.single,
-      PostType.repost,
-      enabled: true,
-    );
+    final changes = [
+      for (final type in [PostType.reply, PostType.repost])
+        settings.setPostTypeEnabled(
+          settings.notificationSettings.first,
+          type,
+          enabled: true,
+        ),
+    ];
     await pumpEventQueue();
-    expect(services.backend.uploads, hasLength(1));
 
-    firstUpload.complete();
-    await Future.wait([first, second]);
-    final setting = (services.backend.uploads.last['notification_settings']
-            as List<dynamic>)
-        .single as Map<String, dynamic>;
-    expect(setting['post_type'], ['Post', 'Reply', 'Repost']);
+    expect(services.backend.uploads, hasLength(2));
+    for (final upload in services.backend.uploads) {
+      expect(upload['notification_settings'], hasLength(2));
+    }
+    expect(
+      services.backend.uploads.last['notification_settings'],
+      [for (final s in settings.notificationSettings) s.toApiJson()],
+    );
+    stalled.complete();
+    await Future.wait(changes);
   });
 
   test('a failed upload is reported and does not block the next', () async {

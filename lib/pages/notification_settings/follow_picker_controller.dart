@@ -48,6 +48,9 @@ class FollowPickerController extends ChangeNotifier {
   bool _isDisposed = false;
   Timer? _searchTimer;
 
+  /// Changes with every search, so that late responses can be recognized.
+  int _latestSearch = 0;
+
   bool get isLoading => _isLoading;
 
   /// Whether the account follows more than [maxFollowing] users.
@@ -123,6 +126,7 @@ class FollowPickerController extends ChangeNotifier {
         ? _following
         : _following.where((profile) => profile.matches(_query)).toList();
     _searchTimer?.cancel();
+    _latestSearch++;
     // Results for the previous search don't apply to this one.
     _searchResults = const [];
     _isSearching = _query.isNotEmpty && _matches.isEmpty;
@@ -131,15 +135,15 @@ class FollowPickerController extends ChangeNotifier {
   }
 
   Future<void> _searchBluesky() async {
-    final query = _query;
+    final thisSearch = _latestSearch;
     var results = const <Profile>[];
     try {
-      results = await _bluesky.searchUsers(query);
+      results = await _bluesky.searchUsers(_query);
     } catch (e, stackTrace) {
       Logs.error('Error searching for users: $e', stackTrace: stackTrace);
     }
     // Ignore a slow response to an earlier search.
-    if (_isDisposed || query != _query) return;
+    if (_isDisposed || thisSearch != _latestSearch) return;
     _searchResults = results;
     _isSearching = false;
     notifyListeners();

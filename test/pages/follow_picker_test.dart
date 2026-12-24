@@ -99,6 +99,30 @@ void main() {
       expect(names(), ['Y']);
     });
 
+    testWidgets('ignores a late failure after searching for the same again',
+        (t) async {
+      final responses = [
+        Completer<List<Profile>>(),
+        Completer<List<Profile>>(),
+      ];
+      var searches = 0;
+      bluesky.onSearch = (_) => responses[searches++].future;
+      await controller.loadFollowing();
+      controller.search('x');
+      await t.pump(FollowPickerController.searchDelay);
+      controller
+        ..search('xy')
+        ..search('x');
+      await t.pump(FollowPickerController.searchDelay);
+      responses[1].complete([person('X')]);
+      await t.pump();
+      expect(names(), ['X']);
+
+      responses[0].completeError(Exception('offline'));
+      await t.pump();
+      expect(names(), ['X']);
+    });
+
     test('remembers who is ticked across searches', () async {
       await controller.loadFollowing();
       controller

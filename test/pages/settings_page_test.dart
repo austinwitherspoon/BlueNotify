@@ -181,6 +181,25 @@ void main() {
     expect(find.text('No active accounts.'), findsOneWidget);
   });
 
+  testWidgets('going back does not interrupt a resync', (t) async {
+    await open(t);
+    final token = Completer<void>();
+    services.messaging.tokenGate = token.future;
+    await t.tap(find.text('Force Resync'));
+    // The loading spinner never settles, so wait a fixed time instead.
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 500));
+    await t.binding.handlePopRoute();
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 500));
+    expect(find.text('Loading'), findsOneWidget);
+
+    token.complete();
+    await t.pumpAndSettle();
+    expect(find.text('Loading'), findsNothing);
+    expect(find.text('Resync completed'), findsOneWidget);
+  });
+
   testWidgets('going back does not interrupt deleting all data', (t) async {
     await open(t);
     final deletion = Completer<void>();

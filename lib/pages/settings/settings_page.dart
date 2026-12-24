@@ -4,6 +4,7 @@ import 'package:blue_notify/pages/settings/account_section.dart';
 import 'package:blue_notify/pages/settings/error_report_dialog.dart';
 import 'package:blue_notify/pages/settings/settings_button.dart';
 import 'package:blue_notify/services/logs.dart';
+import 'package:blue_notify/services/notification_history.dart';
 import 'package:blue_notify/services/push_tokens.dart';
 import 'package:blue_notify/services/settings.dart';
 import 'package:blue_notify/widgets/dialogs.dart';
@@ -137,6 +138,7 @@ class SettingsPage extends StatelessWidget {
 
   Future<void> _deleteAccountData(BuildContext context) async {
     final settings = context.read<Settings>();
+    final history = context.read<NotificationHistory>();
     final confirmed = await showConfirmDialog(
       context,
       title: 'Confirm Removal',
@@ -150,6 +152,7 @@ class SettingsPage extends StatelessWidget {
       failureMessage: 'Could not remove account data',
       action: () async {
         await settings.deleteAccountData();
+        history.reset();
         return 'Account data removed.';
       },
     );

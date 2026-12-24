@@ -1,7 +1,6 @@
 import 'package:blue_notify/models/account_reference.dart';
 import 'package:blue_notify/pages/account_page.dart';
 import 'package:blue_notify/pages/settings/settings_button.dart';
-import 'package:blue_notify/services/logs.dart';
 import 'package:blue_notify/services/settings.dart';
 import 'package:blue_notify/widgets/dialogs.dart';
 import 'package:flutter/material.dart';
@@ -40,6 +39,7 @@ class AccountSection extends StatelessWidget {
     AccountReference account,
   ) async {
     final settings = context.read<Settings>();
+    final messenger = ScaffoldMessenger.of(context);
     final confirmed = await showConfirmDialog(
       context,
       title: 'Confirm Removal',
@@ -48,15 +48,11 @@ class AccountSection extends StatelessWidget {
       confirmLabel: 'Remove',
     );
     if (!confirmed) return;
-    try {
-      await settings.removeAccount(account.did);
-    } catch (e, stackTrace) {
-      Logs.report('Could not remove account from backend', e, stackTrace);
-      if (!context.mounted) return;
-      showSnackBar(
-        context,
-        'Account removed, but its notifications may continue. Try "Force Resync".',
-      );
-    }
+    await warnIfUploadFails(
+      messenger,
+      settings.removeAccount(account.did),
+      message:
+          'Account removed, but its notifications may continue. Try "Force Resync".',
+    );
   }
 }

@@ -41,8 +41,9 @@ class Settings extends ChangeNotifier {
 
   late List<AccountReference> _accounts =
       _readList(_accountsKey, AccountReference.fromJson);
-  late List<NotificationSetting> _notificationSettings =
-      _readList(_notificationSettingsKey, NotificationSetting.fromJson);
+  late List<NotificationSetting> _notificationSettings = _withoutDuplicates(
+    _readList(_notificationSettingsKey, NotificationSetting.fromJson),
+  );
 
   /// The Bluesky accounts the user has connected.
   List<AccountReference> get accounts => UnmodifiableListView(_accounts);
@@ -109,12 +110,12 @@ class Settings extends ChangeNotifier {
       '${enabled ? 'Adding' : 'Removing'} post type $type '
       'for ${setting.followDid}',
     );
-    return _replace(
+    return _update(
       setting,
-      setting.copyWith(
+      (current) => current.copyWith(
         postTypes: enabled
-            ? {...setting.postTypes, type}
-            : setting.postTypes.difference({type}),
+            ? {...current.postTypes, type}
+            : current.postTypes.difference({type}),
       ),
     );
   }
@@ -124,14 +125,14 @@ class Settings extends ChangeNotifier {
     NotificationSetting setting,
     List<String> words,
   ) =>
-      _replace(setting, setting.copyWith(wordAllowList: words));
+      _update(setting, (current) => current.copyWith(wordAllowList: words));
 
   /// Never notify about posts containing any of [words].
   Future<void> setWordBlockList(
     NotificationSetting setting,
     List<String> words,
   ) =>
-      _replace(setting, setting.copyWith(wordBlockList: words));
+      _update(setting, (current) => current.copyWith(wordBlockList: words));
 
   /// Updates the saved names of any followed users found in [profiles].
   ///
@@ -205,7 +206,7 @@ class Settings extends ChangeNotifier {
     ];
 
     _accounts = accounts;
-    _notificationSettings = notificationSettings;
+    _notificationSettings = _withoutDuplicates(notificationSettings);
     _saveAccounts();
     await saveNotificationSettings();
   }
@@ -235,16 +236,27 @@ class Settings extends ChangeNotifier {
     Sentry.configureScope((scope) => scope.setUser(user));
   }
 
-  Future<void> _replace(NotificationSetting old, NotificationSetting updated) {
-    // Look for the exact row first, as older versions could store duplicates.
-    var index = _notificationSettings.indexOf(old);
-    if (index < 0) {
-      index = _notificationSettings.indexWhere((s) => s.key == old.key);
-    }
+  /// Applies [change] to the stored setting for the same user as [setting].
+  ///
+  /// [setting] itself may be out of date if several changes are made quickly.
+  Future<void> _update(
+    NotificationSetting setting,
+    NotificationSetting Function(NotificationSetting current) change,
+  ) {
+    final index = _notificationSettings.indexWhere((s) => s.key == setting.key);
     if (index < 0) return Future.value();
-    _notificationSettings[index] = updated;
+    _notificationSettings[index] = change(_notificationSettings[index]);
     return saveNotificationSettings();
   }
+
+  /// Keeps only the last setting for each followed user.
+  ///
+  /// Older versions could store duplicates. The backend keeps the last too, so
+  /// this does not change who the user is notified about.
+  static List<NotificationSetting> _withoutDuplicates(
+    List<NotificationSetting> settings,
+  ) =>
+      {for (final setting in settings) setting.key: setting}.values.toList();
 
   Future<void> _uploadSettings() async {
     final token = await _tokens.refresh();

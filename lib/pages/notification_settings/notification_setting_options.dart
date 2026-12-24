@@ -2,6 +2,7 @@ import 'package:blue_notify/models/notification_setting.dart';
 import 'package:blue_notify/models/post_type.dart';
 import 'package:blue_notify/pages/notification_settings/word_list_dialog.dart';
 import 'package:blue_notify/services/settings.dart';
+import 'package:blue_notify/widgets/dialogs.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -14,6 +15,7 @@ class NotificationSettingOptions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final settings = context.read<Settings>();
+    final messenger = ScaffoldMessenger.of(context);
     return ColoredBox(
       color: Theme.of(context).colorScheme.secondaryContainer,
       child: Column(
@@ -22,8 +24,10 @@ class NotificationSettingOptions extends StatelessWidget {
             SwitchListTile(
               title: Text(type.label),
               value: setting.postTypes.contains(type),
-              onChanged: (enabled) =>
-                  settings.setPostTypeEnabled(setting, type, enabled: enabled),
+              onChanged: (enabled) => warnIfUploadFails(
+                messenger,
+                settings.setPostTypeEnabled(setting, type, enabled: enabled),
+              ),
             ),
           _WordListTile(
             title: 'Required words',
@@ -31,7 +35,10 @@ class NotificationSettingOptions extends StatelessWidget {
             description:
                 'Only posts that contain any of these words will receive a notification. Leave empty to receive all notifications.',
             words: setting.wordAllowList,
-            onSaved: (words) => settings.setWordAllowList(setting, words),
+            onSaved: (words) => warnIfUploadFails(
+              messenger,
+              settings.setWordAllowList(setting, words),
+            ),
           ),
           _WordListTile(
             title: 'Blocked words',
@@ -39,7 +46,10 @@ class NotificationSettingOptions extends StatelessWidget {
             description:
                 'If a post contains any of these words, you will not receive a notification.',
             words: setting.wordBlockList,
-            onSaved: (words) => settings.setWordBlockList(setting, words),
+            onSaved: (words) => warnIfUploadFails(
+              messenger,
+              settings.setWordBlockList(setting, words),
+            ),
           ),
         ],
       ),

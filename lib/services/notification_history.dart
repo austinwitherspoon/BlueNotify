@@ -124,12 +124,16 @@ class NotificationHistory extends ChangeNotifier {
 
   /// Deletes every notification.
   Future<void> clear() async {
+    final generation = _generation;
     try {
       await _api.clearNotifications(await _tokens.get());
     } catch (e, stackTrace) {
+      if (generation != _generation) return;
       _reportError('Error clearing notifications', e, stackTrace);
       return;
     }
+    // If the history was discarded in the meantime, what is listed now is newer.
+    if (generation != _generation) return;
     Logs.info('Notifications cleared');
     _discardAll();
   }

@@ -141,4 +141,29 @@ void main() {
       expect(messages, isEmpty);
     });
   });
+
+  for (final succeeds in [true, false]) {
+    test(
+        'a late ${succeeds ? 'response' : 'failure'} to clearing does not '
+        'affect a history loaded after a reset', () async {
+      final history = services.app.history;
+      final messages = <String>[];
+      history.errors.listen(messages.add);
+      final clearing = Completer<void>();
+      services.backend.beforeResponse = (request) =>
+          request.method == 'DELETE' ? clearing.future : Future.value();
+      final clear = history.clear();
+      await pumpEventQueue();
+      history.reset();
+      await history.reload();
+
+      succeeds
+          ? clearing.complete()
+          : clearing.completeError(Exception('offline'));
+      await clear;
+      await pumpEventQueue();
+      expect(ids(), [3, 2, 1]);
+      expect(messages, isEmpty);
+    });
+  }
 }

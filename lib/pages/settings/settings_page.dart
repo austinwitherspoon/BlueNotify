@@ -57,6 +57,8 @@ class SettingsPage extends StatelessWidget {
     await _runAndShowResult(
       context,
       failureMessage: 'Resync failed',
+      // Deleting all data before this finishes would let it recreate the data.
+      canClose: false,
       action: () async {
         await tokens.requestPermission();
         await settings.forceResync();

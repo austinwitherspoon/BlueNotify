@@ -14,8 +14,10 @@ class FollowPickerController extends ChangeNotifier {
     required BlueskyService bluesky,
     required this.accountDid,
     required bool Function(Profile profile) isAlreadyAdded,
+    required void Function(List<Profile> following) onLoaded,
   })  : _bluesky = bluesky,
-        _isAlreadyAdded = isAlreadyAdded;
+        _isAlreadyAdded = isAlreadyAdded,
+        _onLoaded = onLoaded;
 
   /// Accounts following more users than this are not loaded, as Bluesky only
   /// returns 100 at a time.
@@ -30,6 +32,9 @@ class FollowPickerController extends ChangeNotifier {
 
   final BlueskyService _bluesky;
   final bool Function(Profile profile) _isAlreadyAdded;
+
+  /// Called with everyone the account follows, including those already added.
+  final void Function(List<Profile> following) _onLoaded;
 
   final _selected = <String, Profile>{};
   List<Profile> _following = const [];
@@ -81,6 +86,7 @@ class FollowPickerController extends ChangeNotifier {
         _tooManyFollowing = true;
       } else {
         final following = await _bluesky.getFollowing(accountDid);
+        _onLoaded(following);
         _following = [
           for (final profile in following)
             if (!_isAlreadyAdded(profile)) profile,

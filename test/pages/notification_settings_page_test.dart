@@ -134,6 +134,23 @@ void main() {
     expect(find.byType(SwitchListTile), findsNWidgets(PostType.values.length));
   });
 
+  testWidgets('opening the picker refreshes the names already listed',
+      (t) async {
+    final services = await TestServices.create(
+      accounts: [alice],
+      settings: [settingFor('Carol')],
+    );
+    services.bluesky.following = [
+      Profile(did: 'did:Carol', handle: 'caz.example', displayName: 'Caz'),
+    ];
+    await t.pumpApp(services, tab: tab);
+    await t.tapAndSettle(find.byType(FloatingActionButton));
+    await t.tapAndSettle(find.text('Cancel'));
+    expect(find.text('Caz'), findsOneWidget);
+    expect(find.text('caz.example'), findsOneWidget);
+    expect(find.text('Carol'), findsNothing);
+  });
+
   testWidgets('asks which account to use if there are several', (t) async {
     final services = await TestServices.create(accounts: [alice, bob]);
     services.bluesky.following = [Profile(did: 'did:d', handle: 'dave.test')];

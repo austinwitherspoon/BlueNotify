@@ -1,4 +1,5 @@
 import 'package:blue_notify/models/post_type.dart';
+import 'package:blue_notify/models/profile.dart';
 import 'package:flutter/foundation.dart';
 
 /// Identifies a [NotificationSetting] by the account that follows and the user
@@ -45,10 +46,10 @@ class NotificationSetting {
   /// DID of the connected account that follows them.
   final String accountDid;
 
-  /// The followed user's handle when this setting was created.
+  /// The followed user's handle when last seen.
   final String cachedHandle;
 
-  /// The followed user's display name when this setting was created.
+  /// The followed user's display name when last seen.
   final String? cachedName;
 
   /// The kinds of post to notify about.
@@ -84,6 +85,21 @@ class NotificationSetting {
       wordBlockList: wordBlockList ?? this.wordBlockList,
     );
   }
+
+  /// Whether the saved names match those in [profile].
+  bool hasNamesOf(Profile profile) =>
+      cachedHandle == profile.handle && cachedName == profile.displayName;
+
+  /// Returns a copy with the names from the user's current [profile].
+  NotificationSetting withNamesOf(Profile profile) => NotificationSetting(
+        followDid: followDid,
+        accountDid: accountDid,
+        cachedHandle: profile.handle,
+        cachedName: profile.displayName,
+        postTypes: postTypes,
+        wordAllowList: wordAllowList,
+        wordBlockList: wordBlockList,
+      );
 
   /// The format used for local storage and backup files.
   Map<String, dynamic> toJson() => {

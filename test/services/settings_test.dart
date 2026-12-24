@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:blue_notify/models/notification_setting.dart';
 import 'package:blue_notify/models/post_type.dart';
+import 'package:blue_notify/models/profile.dart';
 import 'package:blue_notify/services/blue_notify_api.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -113,6 +114,40 @@ void main() {
     expect(settings.notificationSettings.single.wordBlockList, ['spoiler']);
     await settings.setWordBlockList(settings.notificationSettings.single, []);
     expect(settings.notificationSettings.single.wordBlockList, isEmpty);
+  });
+
+  test('updates saved names without contacting the backend', () async {
+    final services = await TestServices.create(
+      settings: [settingFor('Carol'), settingFor('Dave')],
+    );
+    final settings = services.app.settings;
+    await settings.setWordBlockList(
+      settings.notificationSettings.first,
+      ['spoiler'],
+    );
+    services.backend.requests.clear();
+    var changes = 0;
+    settings.addListener(() => changes++);
+
+    final renamed =
+        Profile(did: 'did:Carol', handle: 'caz.example', displayName: 'Caz');
+    settings
+      ..updateNames([renamed, Profile(did: 'did:other', handle: 'other.test')])
+      ..updateNames([renamed]);
+
+    expect(
+      settings.notificationSettings.map((s) => s.displayName),
+      ['Caz', 'Dave'],
+    );
+    final carol = settings.notificationSettings.first;
+    expect(carol.cachedHandle, 'caz.example');
+    expect(carol.wordBlockList, ['spoiler']);
+    expect(
+      services.preferences.getStringList('notificationSettings')!.first,
+      contains('caz.example'),
+    );
+    expect(changes, 1);
+    expect(services.backend.requests, isEmpty);
   });
 
   test('does not add the same followed user twice', () async {

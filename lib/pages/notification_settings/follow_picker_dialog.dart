@@ -28,15 +28,18 @@ class _FollowPickerDialogState extends State<FollowPickerDialog> {
   @override
   void initState() {
     super.initState();
+    final settings = context.read<Settings>();
     final accountDid = widget.account.did;
     final alreadyAdded = {
-      for (final setting in context.read<Settings>().notificationSettings)
+      for (final setting in settings.notificationSettings)
         if (setting.accountDid == accountDid) setting.followDid,
     };
     _controller = FollowPickerController(
       bluesky: context.read<BlueskyService>(),
       accountDid: accountDid,
       isAlreadyAdded: (profile) => alreadyAdded.contains(profile.did),
+      // While the latest names are at hand, update the ones already saved.
+      onLoaded: settings.updateNames,
     );
     unawaited(_controller.loadFollowing());
   }

@@ -1,6 +1,7 @@
 import 'package:blue_notify/models/account_reference.dart';
 import 'package:blue_notify/pages/account_page.dart';
 import 'package:blue_notify/pages/settings/settings_button.dart';
+import 'package:blue_notify/services/logs.dart';
 import 'package:blue_notify/services/settings.dart';
 import 'package:blue_notify/widgets/dialogs.dart';
 import 'package:flutter/material.dart';
@@ -46,6 +47,16 @@ class AccountSection extends StatelessWidget {
           'Are you sure you want to remove this account and all notifications associated with it?',
       confirmLabel: 'Remove',
     );
-    if (confirmed) settings.removeAccount(account.did);
+    if (!confirmed) return;
+    try {
+      await settings.removeAccount(account.did);
+    } catch (e, stackTrace) {
+      Logs.report('Could not remove account from backend', e, stackTrace);
+      if (!context.mounted) return;
+      showSnackBar(
+        context,
+        'Account removed, but its notifications may continue. Try "Force Resync".',
+      );
+    }
   }
 }

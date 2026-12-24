@@ -54,7 +54,7 @@ void main() {
         controller.search(query);
         await t.pump(const Duration(milliseconds: 50));
       }
-      expect(controller.message, 'No users found.');
+      expect(controller.message, contains('searching all of bluesky'));
       await t.pump(FollowPickerController.searchDelay);
       expect(bluesky.searches, ['zed']);
       expect(names(), ['Zed']);
@@ -65,6 +65,24 @@ void main() {
 
       controller.search('');
       expect(names(), ['Carol', 'Dave']);
+    });
+
+    testWidgets('does not keep showing results for an earlier search',
+        (t) async {
+      bluesky.onSearch = (query) => query == 'zed'
+          ? Future.value([person('Zed')])
+          : Future.error(Exception('offline'));
+      await controller.loadFollowing();
+      controller.search('zed');
+      await t.pump(FollowPickerController.searchDelay);
+      expect(names(), ['Zed']);
+
+      controller.search('zedd');
+      expect(names(), isEmpty);
+      expect(controller.message, contains('searching all of bluesky'));
+      await t.pump(FollowPickerController.searchDelay);
+      expect(names(), isEmpty);
+      expect(controller.message, 'No users found.');
     });
 
     testWidgets('ignores a slow response to an earlier search', (t) async {

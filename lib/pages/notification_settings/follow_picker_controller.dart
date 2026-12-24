@@ -42,6 +42,7 @@ class FollowPickerController extends ChangeNotifier {
   List<Profile> _searchResults = const [];
   String _query = '';
   bool _isLoading = false;
+  bool _isSearching = false;
   bool _tooManyFollowing = false;
   bool _failedToLoad = false;
   bool _isDisposed = false;
@@ -69,9 +70,9 @@ class FollowPickerController extends ChangeNotifier {
       return 'Could not load the people you follow. Searching all of bluesky..';
     }
     if (_query.isEmpty || _matches.isNotEmpty) return null;
-    return _searchResults.isEmpty
-        ? 'No users found.'
-        : 'No users found, searching all of bluesky.';
+    return _isSearching || _searchResults.isNotEmpty
+        ? 'No users found, searching all of bluesky.'
+        : 'No users found.';
   }
 
   /// Whether [message] describes a problem rather than a search result.
@@ -122,25 +123,26 @@ class FollowPickerController extends ChangeNotifier {
         ? _following
         : _following.where((profile) => profile.matches(_query)).toList();
     _searchTimer?.cancel();
-    if (_query.isEmpty) {
-      _searchResults = const [];
-    } else if (_matches.isEmpty) {
-      _searchTimer = Timer(searchDelay, _searchBluesky);
-    }
+    // Results for the previous search don't apply to this one.
+    _searchResults = const [];
+    _isSearching = _query.isNotEmpty && _matches.isEmpty;
+    if (_isSearching) _searchTimer = Timer(searchDelay, _searchBluesky);
     notifyListeners();
   }
 
   Future<void> _searchBluesky() async {
     final query = _query;
+    var results = const <Profile>[];
     try {
-      final results = await _bluesky.searchUsers(query);
-      // Ignore a slow response to an earlier search.
-      if (_isDisposed || query != _query) return;
-      _searchResults = results;
-      notifyListeners();
+      results = await _bluesky.searchUsers(query);
     } catch (e, stackTrace) {
       Logs.error('Error searching for users: $e', stackTrace: stackTrace);
     }
+    // Ignore a slow response to an earlier search.
+    if (_isDisposed || query != _query) return;
+    _searchResults = results;
+    _isSearching = false;
+    notifyListeners();
   }
 
   @override

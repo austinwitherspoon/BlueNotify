@@ -20,6 +20,12 @@ class PushTokens {
   /// Stops an unanswered Firebase request from blocking the app forever.
   static const _timeout = Duration(seconds: 30);
 
+  /// How long the user has to answer the permission prompt.
+  ///
+  /// Browsers can hide the prompt behind a small icon, so it might never be
+  /// answered.
+  static const _permissionTimeout = Duration(minutes: 1);
+
   final SharedPreferences _preferences;
   final PushMessaging _messaging;
 
@@ -45,9 +51,10 @@ class PushTokens {
 
   /// Asks for permission to notify and, if allowed, fetches the token.
   ///
-  /// Returns whether notifications are allowed.
+  /// Returns whether notifications are allowed. Throws a [TimeoutException] if
+  /// the user does not answer.
   Future<bool> requestPermission() async {
-    if (!await _messaging.requestPermission()) {
+    if (!await _messaging.requestPermission().timeout(_permissionTimeout)) {
       Logs.error('Notifications not authorized.');
       return false;
     }

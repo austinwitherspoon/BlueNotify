@@ -58,6 +58,10 @@ class FakePushMessaging extends PushMessaging {
 
   /// If set, Firebase does not answer token requests until this completes.
   Future<void>? tokenGate;
+
+  /// If set, the user does not answer the permission prompt until this
+  /// completes.
+  Future<void>? permissionGate;
   final messages = StreamController<RemoteMessage>.broadcast();
   final openedMessages = StreamController<RemoteMessage>.broadcast();
 
@@ -73,6 +77,7 @@ class FakePushMessaging extends PushMessaging {
   @override
   Future<bool> requestPermission() async {
     permissionRequests++;
+    await permissionGate;
     return isPermitted;
   }
 

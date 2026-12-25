@@ -125,6 +125,7 @@ class NotificationHistory extends ChangeNotifier {
   /// Deletes every notification.
   Future<void> clear() async {
     final generation = _generation;
+    final latestReload = _latestReload;
     try {
       await _api.clearNotifications(await _tokens.get());
     } catch (e, stackTrace) {
@@ -135,7 +136,11 @@ class NotificationHistory extends ChangeNotifier {
     // If the history was discarded in the meantime, what is listed now is newer.
     if (generation != _generation) return;
     Logs.info('Notifications cleared');
+    final reloadedMeanwhile = latestReload != _latestReload;
     _discardAll();
+    // That reload may have found a notification sent after the backend cleared
+    // the history, so load it again rather than lose it.
+    if (reloadedMeanwhile) await reload(showLoading: false);
   }
 
   /// Forgets the history, for when the backend no longer has it.

@@ -89,6 +89,22 @@ void main() {
     expect(find.text('Resync failed: network error 503'), findsOneWidget);
   });
 
+  testWidgets('a resync gives up if the permission prompt is not answered',
+      (t) async {
+    await open(t);
+    services.messaging.permissionGate = Completer<void>().future;
+    await t.tap(find.text('Force Resync'));
+    await t.pump();
+    await t.pump(const Duration(seconds: 59));
+    expect(find.text('Loading'), findsOneWidget);
+
+    await t.pump(const Duration(seconds: 1));
+    await t.pumpAndSettle();
+    expect(find.text('Loading'), findsNothing);
+    expect(find.textContaining('Resync failed'), findsOneWidget);
+    expect(services.backend.uploads, isEmpty);
+  });
+
   testWidgets('removes an account and its notifications once confirmed',
       (t) async {
     await open(t);

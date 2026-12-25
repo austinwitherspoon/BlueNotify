@@ -98,6 +98,35 @@ void main() {
     expect(ids(), [3, 2, 1]);
   });
 
+  for (final reloadFinishesFirst in [true, false]) {
+    test(
+        'clearing keeps a notification that arrives meanwhile, if its reload '
+        'finishes ${reloadFinishesFirst ? 'first' : 'last'}', () async {
+      final history = services.app.history;
+      await history.reload();
+      final clearing = Completer<void>();
+      final reloading = Completer<void>();
+      services.backend.beforeResponse = (request) =>
+          request.method == 'DELETE' ? clearing.future : reloading.future;
+      final clear = history.clear();
+      await pumpEventQueue();
+
+      services.backend.notifications = [
+        {'id': 4, 'created_at': '2025-01-04T00:00:00'},
+      ];
+      final reload = history.reload(showLoading: false);
+      await pumpEventQueue();
+      final inOrder =
+          reloadFinishesFirst ? [reloading, clearing] : [clearing, reloading];
+      for (final response in inOrder) {
+        response.complete();
+        await pumpEventQueue();
+      }
+      await Future.wait([clear, reload]);
+      expect(ids(), [4]);
+    });
+  }
+
   group('while a notification is being deleted', () {
     late Completer<void> deletion;
     late Future<void> removal;
